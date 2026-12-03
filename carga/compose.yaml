@@ -1,0 +1,88 @@
+name: carga
+
+x-app: &app
+  cpus: 4
+  mem_limit: 1g
+  depends_on:
+    db:
+      condition: service_healthy
+
+x-env: &env
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_KEY: ${APP_KEY}
+  LOG_LEVEL: error
+  CACHE_STORE: array
+  SESSION_DRIVER: array
+  QUEUE_CONNECTION: sync
+  DB_CONNECTION: pgsql
+  DB_HOST: db
+  DB_DATABASE: laravel
+  DB_USERNAME: postgres
+  DB_PASSWORD: carga
+
+x-compiled: &compiled
+  <<: *env
+  DB_CONNECTION: ""
+  DATABASE_URL: postgres://postgres:carga@db:5432/laravel
+  DB_MAX_CONNECTIONS: "40"
+  CACHE_STORE: memory
+  SESSION_DRIVER: memory
+  SERVER_HOST: 0.0.0.0
+  SERVER_PORT: "8000"
+
+services:
+  db:
+    image: postgres:16.8
+    command: postgres -c max_connections=200
+    environment:
+      POSTGRES_PASSWORD: carga
+      POSTGRES_DB: laravel
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      retries: 60
+
+  php:
+    <<: *app
+    image: carga-php
+    environment:
+      <<: *env
+      SERVER_NAME: ":8000"
+      CADDY_GLOBAL_OPTIONS: "frankenphp {\n num_threads 16\n }"
+    command: sh -c "php artisan optimize && frankenphp run --config /etc/frankenphp/Caddyfile"
+
+  octane:
+    <<: *app
+    image: carga-php
+    environment: *env
+    command: sh -c "php artisan optimize && php artisan octane:start --server=frankenphp --host=0.0.0.0 --port=8000 --workers=16"
+
+  go:
+    <<: *app
+    image: ubuntu:26.04
+    environment:
+      <<: *compiled
+      APP_URL: http://go:8000
+    working_dir: /app
+    volumes:
+      - ./go:/app:ro
+      - ./bin/go:/server:ro
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
+    command: /server
+
+  rust:
+    <<: *app
+    image: ubuntu:26.04
+    environment:
+      <<: *compiled
+      DB_CONNECTION: postgres
+      APP_URL: http://rust:8000
+    working_dir: /app
+    volumes:
+      - ./rust:/app:ro
+      - ./bin/rust:/server:ro
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
+    command: /server
