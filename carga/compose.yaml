@@ -86,3 +86,22 @@ services:
       - ./bin/rust:/server:ro
       - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
     command: /server
+
+  # Versões sem framework "Laravel", escritas do zero para a POC (ver POC_SPEC.md).
+  axum:
+    <<: *app
+    image: carga-axum
+    environment: &puro
+      DATABASE_URL: postgres://postgres:carga@db:5432/laravel
+      DB_MAX_CONNECTIONS: "40"
+      PORT: "8000"
+
+  node:
+    <<: *app
+    image: carga-node
+    environment: *puro
+
+  gopuro:
+    <<: *app
+    image: carga-gopuro
+    environment: *puro
